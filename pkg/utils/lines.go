@@ -68,6 +68,14 @@ func dropCR(data []byte) []byte {
 // to the same value as the max parameter that you passed to scanner.Buffer().
 // Otherwise, maxBufferSize must be set to bufio.MaxScanTokenSize.
 func ScanLinesAndTruncateWhenLongerThanBuffer(maxBufferSize int) func(data []byte, atEOF bool) (int, []byte, error) {
+	return ScanLinesAndTruncateLongLines(maxBufferSize, maxBufferSize)
+}
+
+// ScanLinesAndTruncateLongLines is ScanLinesAndTruncateWhenLongerThanBuffer,
+// except that a line carrying kitty graphics commands (ESC _ G) may run to
+// maxGraphicsLineSize: a diff renderer sends a whole image on the line of the
+// placeholder cells that show it. Pass maxGraphicsLineSize to scanner.Buffer().
+func ScanLinesAndTruncateLongLines(maxLineSize, maxGraphicsLineSize int) func(data []byte, atEOF bool) (int, []byte, error) {
 	skipOverRemainderOfLongLine := false
 
 	return func(data []byte, atEOF bool) (int, []byte, error) {
@@ -90,8 +98,11 @@ func ScanLinesAndTruncateWhenLongerThanBuffer(maxBufferSize int) func(data []byt
 			return len(data), dropCR(data), nil
 		}
 
-		// Buffer is full, so we can't get more data
-		if len(data) >= maxBufferSize {
+		limit := maxLineSize
+		if bytes.Contains(data, []byte("\x1b_G")) {
+			limit = maxGraphicsLineSize
+		}
+		if len(data) >= limit {
 			if skipOverRemainderOfLongLine {
 				return len(data), nil, nil
 			}
