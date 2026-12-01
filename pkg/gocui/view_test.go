@@ -1653,3 +1653,29 @@ func BenchmarkWriteDiffLineByLine(b *testing.B) {
 		}
 	}
 }
+
+// A diff renderer sends kitty images as APC graphics commands and shows them
+// with placeholder cells. The commands are for the terminal, not the view: they
+// leave no text, and the view hands them over once. Other APCs are dropped.
+func TestKittyGraphicsAreTakenNotShown(t *testing.T) {
+	v := NewView("name", 0, 0, 80, 10, OutputNormal)
+	first := "\x1b_Ga=T,U=1,f=100,q=2,i=7,c=1,r=1,m=1;AAAA\x1b\\"
+	last := "\x1b_Gm=0,q=2;BBBB\x1b\\"
+	v.writeString(first + last + "\x1b_Xother\x1b\\" + kittyPlaceholder + "̅̅ after")
+
+	assert.Equal(t, []string{kittyPlaceholder + "̅̅ after"}, v.ViewBufferLines())
+	assert.Equal(t, []string{first, last}, v.TakeGraphics())
+	assert.Empty(t, v.TakeGraphics())
+}
+
+func TestKittyGraphicsOfAnOffscreenRenderWaitForItToSwapIn(t *testing.T) {
+	v := NewView("name", 0, 0, 80, 10, OutputNormal)
+	command := "\x1b_Ga=T,U=1,f=100,q=2,i=7,c=1,r=1;AAAA\x1b\\"
+
+	v.BeginOffscreenRender()
+	v.writeString(command + "x")
+	assert.Empty(t, v.TakeGraphics())
+
+	v.SwapInOffscreenRender()
+	assert.Equal(t, []string{command}, v.TakeGraphics())
+}

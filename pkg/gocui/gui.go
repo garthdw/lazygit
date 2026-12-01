@@ -248,6 +248,9 @@ type Gui struct {
 	colorScheme        DetectedColorScheme
 	colorSchemeHandler func(DetectedColorScheme) error
 
+	// the ids of the kitty images sent to the terminal, to free them on exit
+	graphicsImageIDs *set.Set[string]
+
 	// blockInputCount, when greater than zero, withholds keyboard input from
 	// the handlers: key and paste events are buffered into bufferedInputEvents
 	// and replayed once the count drops back to zero, while mouse clicks and
@@ -275,7 +278,7 @@ type NewGuiOpts struct {
 
 // NewGui returns a new Gui object with a given output mode.
 func NewGui(opts NewGuiOpts) (*Gui, error) {
-	g := &Gui{}
+	g := &Gui{graphicsImageIDs: set.New[string]()}
 
 	var err error
 	if opts.Headless {
@@ -419,6 +422,7 @@ func (g *Gui) WaitUntilIdle() {
 func (g *Gui) Close() {
 	close(g.stop)
 	g.waitForColorSchemeReplies()
+	g.deleteGraphics()
 	Screen.Fini()
 }
 
@@ -1635,6 +1639,7 @@ func (g *Gui) flush() error {
 		g.draw(v)
 	}
 
+	g.sendGraphics()
 	Screen.Show()
 	return nil
 }
@@ -1653,6 +1658,7 @@ func (g *Gui) flushContentOnly(views []*View) {
 		g.draw(v)
 	}
 
+	g.sendGraphics()
 	Screen.Show()
 }
 

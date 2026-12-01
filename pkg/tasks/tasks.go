@@ -55,6 +55,11 @@ const THROTTLE_TIME = time.Millisecond * 30
 // we use this to check if the system is under stress right now. Hopefully this makes sense on other machines
 const COMMAND_START_THRESHOLD = time.Millisecond * 10
 
+// The longest line read when it carries kitty graphics commands: an image a
+// diff renderer sends with the placeholder cells that show it. Other lines are
+// cut at bufio.MaxScanTokenSize.
+const maxGraphicsLineSize = 16 * 1024 * 1024
+
 type ViewBufferManager struct {
 	// this blocks until the task has been properly stopped
 	stopCurrentTask func()
@@ -631,7 +636,8 @@ func (self *ViewBufferManager) NewCmdTask(start func() (Cmd, io.Reader), prefix 
 		readRequests := self.readRequests.beginServing(initialRequest)
 
 		scanner := bufio.NewScanner(r)
-		scanner.Split(utils.ScanLinesAndTruncateWhenLongerThanBuffer(bufio.MaxScanTokenSize))
+		scanner.Buffer(nil, maxGraphicsLineSize)
+		scanner.Split(utils.ScanLinesAndTruncateLongLines(bufio.MaxScanTokenSize, maxGraphicsLineSize))
 
 		lineChan := make(chan []byte)
 		lineWrittenChan := make(chan struct{})

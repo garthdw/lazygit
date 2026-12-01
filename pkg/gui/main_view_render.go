@@ -46,6 +46,9 @@ func (gui *Gui) newRenderTask(view *gocui.View, cmd *exec.Cmd, prefix types.Pref
 	// diff itself, and git speaks the protocol too, for its word-diff formats,
 	// whose markup we could not otherwise resolve.
 	cmd.Env = append(cmd.Env, "OSC1717=V1")
+	if terminalShowsKittyGraphics() {
+		cmd.Env = append(cmd.Env, "SEMDIFF_GRAPHICS=kitty")
+	}
 
 	if gui.stateAccessor.GetDiffRendererConfigManager().GetDiffRendererType() == config.DiffRendererType_RawGit {
 		// If we're not using a custom diff renderer, then we don't need to use a pty
@@ -270,4 +273,18 @@ func isTermEnvVar(envVar string) bool {
 		strings.HasPrefix(envVar, "TERMINAL_EMULATOR=") ||
 		strings.HasPrefix(envVar, "TERMINAL_NAME=") ||
 		strings.HasPrefix(envVar, "TERMINAL_VERSION_")
+}
+
+// terminalShowsKittyGraphics says whether kitty graphics commands that a diff
+// renderer writes reach a terminal that shows them: gocui passes them on (see
+// Gui.sendGraphics), wrapped for tmux, but not for zellij or screen.
+func terminalShowsKittyGraphics() bool {
+	if os.Getenv("ZELLIJ") != "" || os.Getenv("STY") != "" {
+		return false
+	}
+	return os.Getenv("KITTY_WINDOW_ID") != "" ||
+		os.Getenv("GHOSTTY_RESOURCES_DIR") != "" ||
+		os.Getenv("TERM") == "xterm-kitty" ||
+		os.Getenv("TERM") == "xterm-ghostty" ||
+		os.Getenv("TERM_PROGRAM") == "ghostty"
 }

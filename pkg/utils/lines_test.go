@@ -487,3 +487,19 @@ func TestWrapViewLinesToWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestScanLinesAndTruncateLongLinesKeepsGraphicsLines(t *testing.T) {
+	graphics := "\x1b_Ga=T;" + strings.Repeat("A", 20) + "\x1b\\cells"
+	input := strings.Join([]string{"short", strings.Repeat("b", 20), graphics, "end"}, "\n")
+
+	scanner := bufio.NewScanner(strings.NewReader(input))
+	scanner.Buffer(make([]byte, 5), 100)
+	scanner.Split(ScanLinesAndTruncateLongLines(10, 100))
+	result := []string{}
+	for scanner.Scan() {
+		result = append(result, scanner.Text())
+	}
+
+	assert.NoError(t, scanner.Err())
+	assert.Equal(t, []string{"short", strings.Repeat("b", 10), graphics, "end"}, result)
+}
