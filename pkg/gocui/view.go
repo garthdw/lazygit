@@ -1090,6 +1090,9 @@ func (v *View) setCharacter(x, y int, ch string, width int, fgColor, bgColor Att
 	if x < 0 || x >= maxX || y < 0 || y >= maxY {
 		return
 	}
+	// A kitty image placeholder's foreground is the id of the image it shows,
+	// so highlights must not change it.
+	placeholderFgColor := fgColor
 
 	if v.Mask != "" {
 		fgColor = v.FgColor
@@ -1131,6 +1134,10 @@ func (v *View) setCharacter(x, y int, ch string, width int, fgColor, bgColor Att
 
 	if v.lineFlashY == v.oy+y && (v.SelectedLineColorWidth == 0 || x < v.SelectedLineColorWidth) {
 		fgColor ^= AttrReverse
+	}
+
+	if strings.HasPrefix(ch, kittyPlaceholder) {
+		fgColor = placeholderFgColor
 	}
 
 	// Don't display empty characters
@@ -1365,6 +1372,16 @@ func (v *View) Write(p []byte) (n int, err error) {
 	v.write(p)
 
 	return len(p), nil
+}
+
+// TakeGraphics returns the kitty graphics commands written to the displayed
+// content since the last call, for the terminal. A re-render still building
+// off screen keeps its own until it swaps in.
+func (v *View) TakeGraphics() []string {
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	return v.buf.ei.takeGraphics()
 }
 
 func (v *View) write(p []byte) {

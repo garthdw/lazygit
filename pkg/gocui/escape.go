@@ -39,6 +39,14 @@ type escapeInterpreter struct {
 	// than only the last.
 	orphanedMetadata []string
 
+	// the payload of an APC sequence (ESC _ ... ESC \) being read
+	apc strings.Builder
+	// kitty graphics commands (APC sequences starting with G), whole, in the
+	// order they came. The view hands them to the terminal as they are: a
+	// renderer places the images they send with Unicode placeholder cells,
+	// which are ordinary text to the view.
+	graphics []string
+
 	// ConPTY emits cursor-positioning escapes (CUP) to skip over blank
 	// rows rather than emitting LFs for them. To convert those into row
 	// advances the view can act on, we track where in the pseudo-terminal
@@ -118,6 +126,8 @@ const (
 	stateOSCMetadata
 	stateOSCEndEscape
 	stateOSCSkipUnknown
+	stateAPC
+	stateAPCEndEscape
 
 	bold      fontEffect = 1
 	faint     fontEffect = 2
@@ -292,6 +302,10 @@ func (ei *escapeInterpreter) parseOne(ch []byte) (isEscape bool, err error) {
 			return true, nil
 		case characterEquals(ch, ']'):
 			ei.state = stateOSC
+			return true, nil
+		case characterEquals(ch, '_'):
+			ei.apc.Reset()
+			ei.state = stateAPC
 			return true, nil
 		case characterEquals(ch, '('),
 			characterEquals(ch, ')'),
@@ -544,8 +558,35 @@ func (ei *escapeInterpreter) parseOne(ch []byte) (isEscape bool, err error) {
 			ei.state = stateOSCEndEscape
 		}
 		return true, nil
+	case stateAPC:
+		if characterEquals(ch, 0x1b) {
+			ei.state = stateAPCEndEscape
+		} else {
+			ei.apc.Write(ch)
+		}
+		return true, nil
+	case stateAPCEndEscape:
+		// Only ST (ESC \) ends an APC; other APCs than graphics are dropped.
+		if characterEquals(ch, '\\') && strings.HasPrefix(ei.apc.String(), "G") {
+			ei.graphics = append(ei.graphics, "\x1b_"+ei.apc.String()+"\x1b\\")
+		}
+		ei.apc.Reset()
+		ei.state = stateNone
+		return true, nil
 	}
 	return false, nil
+}
+
+// kittyPlaceholder is the character of a cell that shows part of a kitty image
+// placed by Unicode placeholders; diacritics after it say which part.
+const kittyPlaceholder = "\U0010EEEE"
+
+// takeGraphics hands the kitty graphics commands read so far to the caller and
+// forgets them.
+func (ei *escapeInterpreter) takeGraphics() []string {
+	result := ei.graphics
+	ei.graphics = nil
+	return result
 }
 
 // orphanUnconsumedMetadata clears the metadata accumulator for a new OSC 1717
